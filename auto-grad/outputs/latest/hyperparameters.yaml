@@ -1,0 +1,12 @@
+num_epochs: 30
+batch_size: 32
+initial_lr: 0.005
+momentum: 0.9
+activation: relu
+hidden_sizes:
+- 512
+- 512
+- 512
+- 512
+input_size: 784
+num_classes: 10

@@ -1,0 +1,132 @@
+# ============================================================================
+# Neural Network Training Configuration
+# ============================================================================
+# This file contains all configurable parameters for training and prediction.
+# Edit values here instead of modifying the code directly.
+# ============================================================================
+
+# ----------------------------------------------------------------------------
+# DATASET CONFIGURATION
+# ----------------------------------------------------------------------------
+dataset:
+  name: 'mnist'  # Options: 'mnist', 'cifar10', 'fashion_mnist', etc.
+  # This is used by both training.py and prediction.py to ensure consistency
+
+# ----------------------------------------------------------------------------
+# MODEL ARCHITECTURE
+# ----------------------------------------------------------------------------
+model:
+  # Hidden layer sizes (must be list of at least 3 layers, each >= 128)
+  hidden_sizes: [512, 512, 512, 512]  # 5 hidden layers
+  
+  # Activation function for hidden layers
+  # Options: 'relu', 'tanh', 'sigmoid'
+  # Recommendation: 'relu' for deep networks (helps prevent vanishing gradients)
+  activation: 'relu'
+
+# ----------------------------------------------------------------------------
+# TRAINING HYPERPARAMETERS
+# ----------------------------------------------------------------------------
+training:
+  # Number of training epochs
+  num_epochs: 30
+  
+  # Batch size for training (larger = faster but more memory)
+  # Typical values: 32, 64, 128, 256
+  batch_size: 32
+  
+  # Learning rate (constant throughout training)
+  # Typical values: 0.001 - 0.1
+  learning_rate: 0.005
+  
+  # Momentum coefficient for SGD with Momentum
+  # Range: 0.0 - 1.0 (typical: 0.9)
+  momentum: 0.9
+# ----------------------------------------------------------------------------
+# DATA PREPROCESSING
+# ----------------------------------------------------------------------------
+preprocessing:
+  # Normalization method
+  # true: (x - mean) / std (z-score normalization, recommended)
+  # false: x / 255.0 (simple [0,1] scaling)
+  use_mean_std_normalization: true
+
+# ----------------------------------------------------------------------------
+# DATA SPLIT
+# ----------------------------------------------------------------------------
+data_split:
+  # Percentages for data splits (must sum to 100)
+  train_percent: 70      # Training data
+  val_percent: 20         # Validation set
+  test_percent: 5       # Test/validation during training
+  prediction_percent: 5  # Hold-out set for prediction.py (never seen during training)
+
+# ----------------------------------------------------------------------------
+# REPRODUCIBILITY
+# ----------------------------------------------------------------------------
+reproducibility:
+  # Random seed for reproducibility
+  # Set to a specific number (e.g., 42) for reproducible results
+  # Set to 'None' or null for different results each run
+  random_seed: 40
+
+# ----------------------------------------------------------------------------
+# GRADIENT MONITORING
+# ----------------------------------------------------------------------------
+gradient_monitoring:
+  # Enable gradient monitoring (gradient histograms and norms)
+  enabled: true
+  
+  # Which epochs to capture detailed gradient histograms
+  # Format: list of epoch numbers, or 'auto' for beginning/middle/end
+  histogram_capture_epochs: [0,1,2,3,10,20,29] # or [0, 10, 20, 29]
+
+# ----------------------------------------------------------------------------
+# OUTPUT CONFIGURATION
+# ----------------------------------------------------------------------------
+output:
+  # Enable computational graph visualization
+  save_computational_graph: true
+  
+  # Maximum depth for computational graph (higher = more detailed but slower)
+  graph_max_depth: 12
+  
+  # Simplified graph depth (for quick overview)
+  graph_simplified_depth: 6
+
+# ----------------------------------------------------------------------------
+# EVALUATION
+# ----------------------------------------------------------------------------
+evaluation:
+  # Batch size for evaluation (larger = faster)
+  eval_batch_size: 32
+  
+  # Number of samples for t-SNE visualization (max)
+  tsne_max_samples: 5000
+
+# ----------------------------------------------------------------------------
+# PREDICTION
+# ----------------------------------------------------------------------------
+prediction:
+  # Number of random samples to display when running prediction.py
+  num_display_samples: 20
+  
+  # Prediction batch size
+  pred_batch_size: 32
+
+# ============================================================================
+# NOTES:
+# ============================================================================
+# 
+# 1. Changing 'dataset' requires appropriate data to be available
+# 2. Changing 'hidden_sizes' changes model architecture
+# 3. Changing 'activation' may require different learning rates
+# 4. Changing 'learning_rate' has the most impact on training success
+# 5. Lower 'batch_size' = more updates but slower training
+# 6. Higher 'momentum' = smoother optimization but may overshoot
+# 7. 'use_mean_std_normalization' = true is generally better for deep networks
+# 8. 'random_seed' must be set to ensure reproducibility
+# 9. Gradient monitoring adds <1% overhead to training time
+# 
+# ============================================================================
+

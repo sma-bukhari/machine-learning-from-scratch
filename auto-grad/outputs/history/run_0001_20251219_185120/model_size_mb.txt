@@ -1,0 +1,2 @@
+Model Size: 4.5586 MB
+Total Parameters: 1,195,018
