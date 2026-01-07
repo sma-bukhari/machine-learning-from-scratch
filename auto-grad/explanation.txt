@@ -1,0 +1,828 @@
+================================================================================
+PROJECT FUNCTION DOCUMENTATION
+Automatic Differentiation Engine and Neural Network Training
+================================================================================
+
+This document explains the working, purpose, and examples of every function
+used in this project. Detailed examples are provided for all autograd functions.
+
+================================================================================
+AUTOGRAD.PY - AUTOMATIC DIFFERENTIATION ENGINE
+================================================================================
+
+1. CLASS: Array
+   Purpose: Core class that wraps numpy arrays and enables automatic differentiation
+   through reverse-mode automatic differentiation (backpropagation).
+
+   -----------------------------------------------------------------------------
+   1.1 __init__(self, data, requires_grad=False, grad_fn=None, parents=None)
+   -----------------------------------------------------------------------------
+   Purpose: Initialize an Array object with data and gradient tracking capability.
+   
+   Parameters:
+   - data: numpy array or scalar value to wrap
+   - requires_grad: if True, gradients will be computed for this array
+   - grad_fn: function to compute gradient (deprecated, uses _backward instead)
+   - parents: list of parent Arrays in computational graph
+   
+   Example:
+   >>> from autograd import Array
+   >>> import numpy as np
+   >>> 
+   >>> # Create array without gradient tracking
+   >>> a = Array([1.0, 2.0, 3.0])
+   >>> print(a.data)  # [1. 2. 3.]
+   >>> 
+   >>> # Create array with gradient tracking
+   >>> b = Array([4.0, 5.0], requires_grad=True)
+   >>> print(b.requires_grad)  # True
+
+   -----------------------------------------------------------------------------
+   1.2 backward(self, grad=None)
+   -----------------------------------------------------------------------------
+   Purpose: Perform reverse-mode automatic differentiation. Computes gradients by
+   traversing the computational graph backwards from this node.
+   
+   Parameters:
+   - grad: incoming gradient (defaults to ones_like if None)
+   
+   How it works:
+   1. If requires_grad is False, returns immediately
+   2. Accumulates gradient in self.grad
+   3. Calls _backward function to propagate gradients to parent nodes
+   
+   Example:
+   >>> x = Array(5.0, requires_grad=True)
+   >>> y = x * 2  # y = 10.0
+   >>> y.backward()
+   >>> print(x.grad)  # 2.0 (gradient of y with respect to x)
+   >>> 
+   >>> # More complex example
+   >>> a = Array(3.0, requires_grad=True)
+   >>> b = Array(4.0, requires_grad=True)
+   >>> c = a * b  # c = 12.0
+   >>> c.backward()
+   >>> print(a.grad)  # 4.0 (dc/da = b)
+   >>> print(b.grad)  # 3.0 (dc/db = a)
+
+   -----------------------------------------------------------------------------
+   1.3 zero_grad(self)
+   -----------------------------------------------------------------------------
+   Purpose: Reset all gradients to None (zero) for this array and all parent arrays.
+   
+   Example:
+   >>> x = Array(5.0, requires_grad=True)
+   >>> y = x * 2
+   >>> y.backward()
+   >>> print(x.grad)  # 2.0
+   >>> x.zero_grad()
+   >>> print(x.grad)  # None
+
+   -----------------------------------------------------------------------------
+   1.4 detach(self)
+   -----------------------------------------------------------------------------
+   Purpose: Return a new Array with same data but without gradient tracking.
+   Useful for breaking computational graph.
+   
+   Example:
+   >>> x = Array(5.0, requires_grad=True)
+   >>> y = x.detach()  # y is not part of gradient computation
+   >>> z = y * 2
+   >>> z.backward()  # x.grad will be None because y is detached
+
+   -----------------------------------------------------------------------------
+   1.5 item(self)
+   -----------------------------------------------------------------------------
+   Purpose: Return scalar value if array has single element.
+   
+   Example:
+   >>> x = Array(42.0)
+   >>> print(x.item())  # 42.0
+   >>> y = Array([5.0])  # Single element array
+   >>> print(y.item())  # 5.0
+
+   -----------------------------------------------------------------------------
+   1.6 shape(self)
+   -----------------------------------------------------------------------------
+   Purpose: Return shape of the underlying numpy array.
+   
+   Example:
+   >>> x = Array([[1, 2], [3, 4]])
+   >>> print(x.shape())  # (2, 2)
+
+   -----------------------------------------------------------------------------
+   1.7 __add__(self, other) - Addition Operator (+)
+   -----------------------------------------------------------------------------
+   Purpose: Overload + operator to support automatic differentiation.
+   Computes: result = self + other
+   Gradient: d(result)/d(self) = 1, d(result)/d(other) = 1
+   
+   Example:
+   >>> a = Array(3.0, requires_grad=True)
+   >>> b = Array(5.0, requires_grad=True)
+   >>> c = a + b  # c = 8.0
+   >>> c.backward()
+   >>> print(a.grad)  # 1.0
+   >>> print(b.grad)  # 1.0
+   >>> 
+   >>> # With arrays
+   >>> x = Array([1.0, 2.0], requires_grad=True)
+   >>> y = Array([3.0, 4.0], requires_grad=True)
+   >>> z = x + y  # [4.0, 6.0]
+   >>> z.backward()
+   >>> print(x.grad)  # [1.0, 1.0]
+   >>> print(y.grad)  # [1.0, 1.0]
+
+   -----------------------------------------------------------------------------
+   1.8 __mul__(self, other) - Multiplication Operator (*)
+   -----------------------------------------------------------------------------
+   Purpose: Overload * operator to support automatic differentiation.
+   Computes: result = self * other
+   Gradient: d(result)/d(self) = other, d(result)/d(other) = self
+   
+   Example:
+   >>> a = Array(3.0, requires_grad=True)
+   >>> b = Array(4.0, requires_grad=True)
+   >>> c = a * b  # c = 12.0
+   >>> c.backward()
+   >>> print(a.grad)  # 4.0 (dc/da = b)
+   >>> print(b.grad)  # 3.0 (dc/db = a)
+   >>> 
+   >>> # Polynomial example
+   >>> x = Array(2.0, requires_grad=True)
+   >>> y = x * x  # y = 4.0 (x^2)
+   >>> y.backward()
+   >>> print(x.grad)  # 4.0 (dy/dx = 2x = 4)
+
+   -----------------------------------------------------------------------------
+   1.9 __sub__(self, other) - Subtraction Operator (-)
+   -----------------------------------------------------------------------------
+   Purpose: Overload - operator. Implemented as: self + (-other)
+   Gradient: d(result)/d(self) = 1, d(result)/d(other) = -1
+   
+   Example:
+   >>> a = Array(10.0, requires_grad=True)
+   >>> b = Array(3.0, requires_grad=True)
+   >>> c = a - b  # c = 7.0
+   >>> c.backward()
+   >>> print(a.grad)  # 1.0
+   >>> print(b.grad)  # -1.0
+
+   -----------------------------------------------------------------------------
+   1.10 __truediv__(self, other) - Division Operator (/)
+   -----------------------------------------------------------------------------
+   Purpose: Overload / operator. Implemented as: self * (other ** -1)
+   Gradient: d(result)/d(self) = 1/other, d(result)/d(other) = -self/(other^2)
+   
+   Example:
+   >>> a = Array(12.0, requires_grad=True)
+   >>> b = Array(3.0, requires_grad=True)
+   >>> c = a / b  # c = 4.0
+   >>> c.backward()
+   >>> print(a.grad)  # 0.333... (1/b)
+   >>> print(b.grad)  # -1.333... (-a/b^2)
+
+   -----------------------------------------------------------------------------
+   1.11 __pow__(self, power) - Power Operator (**)
+   -----------------------------------------------------------------------------
+   Purpose: Overload ** operator for exponentiation.
+   Computes: result = self ** power
+   Gradient: d(result)/d(self) = power * (self ** (power - 1))
+   
+   Example:
+   >>> x = Array(3.0, requires_grad=True)
+   >>> y = x ** 2  # y = 9.0
+   >>> y.backward()
+   >>> print(x.grad)  # 6.0 (dy/dx = 2x = 6)
+   >>> 
+   >>> # Cubic function
+   >>> x = Array(2.0, requires_grad=True)
+   >>> y = x ** 3  # y = 8.0
+   >>> y.backward()
+   >>> print(x.grad)  # 12.0 (dy/dx = 3x^2 = 12)
+
+   -----------------------------------------------------------------------------
+   1.12 __matmul__(self, other) - Matrix Multiplication Operator (@)
+   -----------------------------------------------------------------------------
+   Purpose: Overload @ operator for matrix multiplication.
+   Computes: result = self @ other
+   Gradient: If result = A @ B, then:
+             d(result)/d(A) = grad @ B.T
+             d(result)/d(B) = A.T @ grad
+   
+   Example:
+   >>> A = Array([[1.0, 2.0], [3.0, 4.0]], requires_grad=True)
+   >>> B = Array([[5.0, 6.0], [7.0, 8.0]], requires_grad=True)
+   >>> C = A @ B  # [[19, 22], [43, 50]]
+   >>> C.backward()
+   >>> # A.grad = grad @ B.T
+   >>> # B.grad = A.T @ grad
+
+   -----------------------------------------------------------------------------
+   1.13 transpose(self, axes=None)
+   -----------------------------------------------------------------------------
+   Purpose: Transpose the array.
+   Gradient: Transpose the gradient back.
+   
+   Example:
+   >>> x = Array([[1.0, 2.0], [3.0, 4.0]], requires_grad=True)
+   >>> y = x.transpose()  # [[1.0, 3.0], [2.0, 4.0]]
+   >>> y.backward()
+   >>> # x.grad will be transposed version of gradient
+
+   -----------------------------------------------------------------------------
+   1.14 reshape(self, *shape)
+   -----------------------------------------------------------------------------
+   Purpose: Reshape the array to new dimensions.
+   Gradient: Reshape gradient back to original shape.
+   
+   Example:
+   >>> x = Array([[1.0, 2.0], [3.0, 4.0]], requires_grad=True)
+   >>> y = x.reshape(4,)  # [1.0, 2.0, 3.0, 4.0]
+   >>> y.backward()
+   >>> # x.grad will be reshaped back to (2, 2)
+
+   -----------------------------------------------------------------------------
+   1.15 sum(self, axis=None, keepdims=False)
+   -----------------------------------------------------------------------------
+   Purpose: Sum array elements along specified axis.
+   Gradient: Broadcast gradient back to original shape.
+   
+   Example:
+   >>> x = Array([[1.0, 2.0], [3.0, 4.0]], requires_grad=True)
+   >>> y = x.sum()  # 10.0
+   >>> y.backward()
+   >>> print(x.grad)  # [[1.0, 1.0], [1.0, 1.0]]
+   >>> 
+   >>> # Sum along axis
+   >>> x = Array([[1.0, 2.0], [3.0, 4.0]], requires_grad=True)
+   >>> y = x.sum(axis=0)  # [4.0, 6.0]
+   >>> y.backward()
+   >>> # x.grad will broadcast [1.0, 1.0] to each row
+
+   -----------------------------------------------------------------------------
+   1.16 mean(self, axis=None, keepdims=False)
+   -----------------------------------------------------------------------------
+   Purpose: Compute mean of array elements.
+   Implemented as: sum(axis) / count
+   
+   Example:
+   >>> x = Array([1.0, 2.0, 3.0, 4.0], requires_grad=True)
+   >>> y = x.mean()  # 2.5
+   >>> y.backward()
+   >>> print(x.grad)  # [0.25, 0.25, 0.25, 0.25] (1/4 for each element)
+
+   -----------------------------------------------------------------------------
+   1.17 max(self, axis=None, keepdims=False)
+   -----------------------------------------------------------------------------
+   Purpose: Find maximum value along axis.
+   Gradient: Only non-zero for elements that were maximum.
+   
+   Example:
+   >>> x = Array([1.0, 5.0, 3.0], requires_grad=True)
+   >>> y = x.max()  # 5.0
+   >>> y.backward()
+   >>> print(x.grad)  # [0.0, 1.0, 0.0] (only max element gets gradient)
+
+================================================================================
+AUTOGRAD.PY - HELPER FUNCTIONS
+================================================================================
+
+2. _ensure_array(x)
+   Purpose: Convert scalar or numpy array to Array if needed.
+   Used internally to handle mixed operations.
+   
+   Example:
+   >>> from autograd import Array, _ensure_array
+   >>> x = Array(5.0)
+   >>> y = _ensure_array(3.0)  # Converts to Array(3.0)
+   >>> z = x + y  # Works correctly
+
+================================================================================
+AUTOGRAD.PY - ACTIVATION FUNCTIONS
+================================================================================
+
+3. relu(x)
+   Purpose: Rectified Linear Unit activation function.
+   Formula: relu(x) = max(0, x)
+   Gradient: 1 if x > 0, else 0
+   
+   Example:
+   >>> from autograd import Array, relu
+   >>> x = Array([-2.0, -1.0, 0.0, 1.0, 2.0], requires_grad=True)
+   >>> y = relu(x)  # [0.0, 0.0, 0.0, 1.0, 2.0]
+   >>> y.sum().backward()
+   >>> print(x.grad)  # [0.0, 0.0, 0.0, 1.0, 1.0]
+   >>> 
+   >>> # Neural network layer example
+   >>> weights = Array([[1.0, -1.0], [2.0, 0.5]], requires_grad=True)
+   >>> inputs = Array([3.0, 4.0])
+   >>> output = relu(inputs @ weights)  # Apply ReLU to linear combination
+
+4. sigmoid(x)
+   Purpose: Sigmoid activation function.
+   Formula: sigmoid(x) = 1 / (1 + exp(-x))
+   Gradient: sigmoid(x) * (1 - sigmoid(x))
+   
+   Example:
+   >>> from autograd import Array, sigmoid
+   >>> x = Array(0.0, requires_grad=True)
+   >>> y = sigmoid(x)  # 0.5
+   >>> y.backward()
+   >>> print(x.grad)  # 0.25 (sigmoid(0) * (1 - sigmoid(0)) = 0.5 * 0.5)
+   >>> 
+   >>> # For large values
+   >>> x = Array(10.0, requires_grad=True)
+   >>> y = sigmoid(x)  # ~1.0
+   >>> y.backward()
+   >>> print(x.grad)  # ~0.0 (gradient vanishes for large x)
+
+5. tanh(x)
+   Purpose: Hyperbolic tangent activation function.
+   Formula: tanh(x) = (exp(x) - exp(-x)) / (exp(x) + exp(-x))
+   Gradient: 1 - tanh(x)^2
+   
+   Example:
+   >>> from autograd import Array, tanh
+   >>> x = Array(0.0, requires_grad=True)
+   >>> y = tanh(x)  # 0.0
+   >>> y.backward()
+   >>> print(x.grad)  # 1.0 (1 - tanh(0)^2 = 1)
+   >>> 
+   >>> # For large values
+   >>> x = Array(5.0, requires_grad=True)
+   >>> y = tanh(x)  # ~1.0
+   >>> y.backward()
+   >>> print(x.grad)  # ~0.0 (gradient approaches 0)
+
+================================================================================
+AUTOGRAD.PY - MATHEMATICAL FUNCTIONS
+================================================================================
+
+6. exp(x)
+   Purpose: Exponential function e^x.
+   Gradient: exp(x) * grad
+   
+   Example:
+   >>> from autograd import Array, exp
+   >>> x = Array(2.0, requires_grad=True)
+   >>> y = exp(x)  # e^2 ≈ 7.389
+   >>> y.backward()
+   >>> print(x.grad)  # 7.389 (dy/dx = e^x)
+   >>> 
+   >>> # Compound interest example
+   >>> principal = Array(1000.0, requires_grad=True)
+   >>> rate = 0.05
+   >>> time = 10.0
+   >>> amount = principal * exp(rate * time)
+   >>> amount.backward()
+   >>> # principal.grad shows sensitivity to initial investment
+
+7. log(x)
+   Purpose: Natural logarithm (base e).
+   Gradient: (1 / x) * grad
+   Note: Adds small epsilon (1e-8) for numerical stability.
+   
+   Example:
+   >>> from autograd import Array, log
+   >>> x = Array(5.0, requires_grad=True)
+   >>> y = log(x)  # ln(5) ≈ 1.609
+   >>> y.backward()
+   >>> print(x.grad)  # 0.2 (1/5)
+   >>> 
+   >>> # Log-likelihood example
+   >>> prob = Array(0.8, requires_grad=True)
+   >>> log_prob = log(prob)  # log-likelihood
+   >>> log_prob.backward()
+   >>> print(prob.grad)  # 1.25 (1/0.8)
+
+8. sin(x)
+   Purpose: Sine function.
+   Gradient: cos(x) * grad
+   
+   Example:
+   >>> from autograd import Array, sin
+   >>> x = Array(0.0, requires_grad=True)
+   >>> y = sin(x)  # 0.0
+   >>> y.backward()
+   >>> print(x.grad)  # 1.0 (cos(0) = 1)
+   >>> 
+   >>> x = Array(3.14159/2, requires_grad=True)  # π/2
+   >>> y = sin(x)  # 1.0
+   >>> y.backward()
+   >>> print(x.grad)  # ~0.0 (cos(π/2) ≈ 0)
+
+9. cos(x)
+   Purpose: Cosine function.
+   Gradient: -sin(x) * grad
+   
+   Example:
+   >>> from autograd import Array, cos
+   >>> x = Array(0.0, requires_grad=True)
+   >>> y = cos(x)  # 1.0
+   >>> y.backward()
+   >>> print(x.grad)  # 0.0 (-sin(0) = 0)
+
+================================================================================
+AUTOGRAD.PY - LOSS FUNCTIONS
+================================================================================
+
+10. cross_entropy_loss(logits, targets)
+    Purpose: Compute cross-entropy loss for multi-class classification.
+    Formula: -log(softmax(logits)[target])
+    Uses numerical stability trick: subtract max before exp.
+    
+    Parameters:
+    - logits: Array of shape (batch_size, num_classes) - raw scores
+    - targets: Array of shape (batch_size,) - true class indices
+    
+    Example:
+    >>> from autograd import Array, cross_entropy_loss
+    >>> 
+    >>> # Single sample example
+    >>> logits = Array([[2.0, 1.0, 0.1]], requires_grad=True)
+    >>> targets = Array([0])  # True class is 0
+    >>> loss = cross_entropy_loss(logits, targets)
+    >>> print(loss.item())  # Loss value
+    >>> loss.backward()
+    >>> print(logits.grad)  # Gradients w.r.t. logits
+    >>> 
+    >>> # Batch example
+    >>> logits = Array([[2.0, 1.0, 0.1],
+    ...                 [0.1, 2.0, 1.0],
+    ...                 [1.0, 0.1, 2.0]], requires_grad=True)
+    >>> targets = Array([0, 1, 2])  # True classes
+    >>> loss = cross_entropy_loss(logits, targets)
+    >>> loss.backward()
+    >>> # logits.grad contains gradients for all samples
+
+================================================================================
+DATA_DOWNLOADER.PY - DATA LOADING FUNCTIONS
+================================================================================
+
+11. download_cifar10()
+    Purpose: Download and prepare CIFAR-10 dataset from OpenML.
+    Converts RGB images to grayscale and normalizes to [0, 1].
+    
+    Returns:
+    - X_train: Training images (50000, 1024) - flattened 32x32 grayscale
+    - y_train: Training labels (50000,)
+    - X_test: Test images (10000, 1024)
+    - y_test: Test labels (10000,)
+    
+    Example:
+    >>> from data_downloader import download_cifar10
+    >>> X_train, y_train, X_test, y_test = download_cifar10()
+    >>> print(X_train.shape)  # (50000, 1024)
+    >>> print(y_train.shape)  # (50000,)
+    >>> print(X_test.shape)   # (10000, 1024)
+    >>> print(y_test.shape)   # (10000,)
+    >>> print(f"Number of classes: {len(np.unique(y_train))}")  # 10
+
+12. load_dataset(dataset_name='cifar10')
+    Purpose: Main function to load dataset. Currently only supports CIFAR-10.
+    
+    Parameters:
+    - dataset_name: 'cifar10' (only option)
+    
+    Returns:
+    - X_train, y_train, X_test, y_test as numpy arrays
+    
+    Example:
+    >>> from data_downloader import load_dataset
+    >>> X_train, y_train, X_test, y_test = load_dataset('cifar10')
+    >>> print(f"Training samples: {len(X_train)}")
+    >>> print(f"Test samples: {len(X_test)}")
+
+================================================================================
+TRAINING.PY - NEURAL NETWORK CLASSES AND FUNCTIONS
+================================================================================
+
+13. CLASS: LinearLayer
+    Purpose: Fully connected (linear) layer for neural networks.
+    Performs: output = input @ weights + bias
+    
+    -----------------------------------------------------------------------------
+    13.1 __init__(self, in_features, out_features)
+    -----------------------------------------------------------------------------
+    Purpose: Initialize linear layer with weights and bias.
+    Uses Xavier initialization for weights.
+    
+    Parameters:
+    - in_features: number of input features
+    - out_features: number of output features
+    
+    Example:
+    >>> from training import LinearLayer
+    >>> layer = LinearLayer(in_features=784, out_features=128)
+    >>> print(layer.weights.shape)  # (784, 128)
+    >>> print(layer.bias.shape)     # (1, 128)
+    
+    -----------------------------------------------------------------------------
+    13.2 __call__(self, x)
+    -----------------------------------------------------------------------------
+    Purpose: Forward pass through linear layer.
+    Computes: x @ weights + bias
+    
+    Example:
+    >>> from training import LinearLayer
+    >>> from autograd import Array
+    >>> layer = LinearLayer(3, 2)
+    >>> x = Array([[1.0, 2.0, 3.0]])  # Batch of 1, 3 features
+    >>> output = layer(x)  # Shape: (1, 2)
+    >>> print(output.shape)  # (1, 2)
+
+14. CLASS: MLP (Multi-Layer Perceptron)
+    Purpose: Complete neural network with multiple hidden layers.
+    
+    -----------------------------------------------------------------------------
+    14.1 __init__(self, input_size, hidden_sizes, num_classes, activation='relu')
+    -----------------------------------------------------------------------------
+    Purpose: Initialize multi-layer perceptron.
+    
+    Parameters:
+    - input_size: size of input features (e.g., 1024 for CIFAR-10)
+    - hidden_sizes: list of hidden layer sizes, e.g., [256, 256, 128]
+    - num_classes: number of output classes (10 for CIFAR-10)
+    - activation: 'relu', 'tanh', or 'sigmoid'
+    
+    Example:
+    >>> from training import MLP
+    >>> model = MLP(input_size=1024, hidden_sizes=[256, 256, 128], 
+    ...             num_classes=10, activation='relu')
+    >>> print(len(model.layers))  # 4 (3 hidden + 1 output)
+    
+    -----------------------------------------------------------------------------
+    14.2 __call__(self, x)
+    -----------------------------------------------------------------------------
+    Purpose: Forward pass through entire network.
+    
+    Example:
+    >>> from training import MLP
+    >>> import numpy as np
+    >>> model = MLP(1024, [256, 256, 128], 10, 'relu')
+    >>> x = np.random.randn(32, 1024)  # Batch of 32 samples
+    >>> logits = model(x)  # Shape: (32, 10)
+    >>> print(logits.shape)  # (32, 10)
+    
+    -----------------------------------------------------------------------------
+    14.3 parameters(self)
+    -----------------------------------------------------------------------------
+    Purpose: Get all trainable parameters (weights and biases).
+    
+    Example:
+    >>> model = MLP(1024, [256, 256, 128], 10)
+    >>> params = model.parameters()
+    >>> print(len(params))  # 8 (4 layers * 2 params each)
+    >>> total_params = sum(p.data.size for p in params)
+    >>> print(f"Total parameters: {total_params}")
+    
+    -----------------------------------------------------------------------------
+    14.4 zero_grad(self)
+    -----------------------------------------------------------------------------
+    Purpose: Reset all gradients to zero.
+    
+    Example:
+    >>> model = MLP(1024, [256, 256, 128], 10)
+    >>> # ... after backward pass ...
+    >>> model.zero_grad()  # Clear all gradients
+
+15. sgd_momentum_update(params, learning_rate, momentum=0.9, momentum_buffers=None)
+    Purpose: Update parameters using Stochastic Gradient Descent with momentum.
+    Formula: v = momentum * v - lr * grad
+             param = param + v
+    
+    Parameters:
+    - params: list of Arrays to update
+    - learning_rate: step size
+    - momentum: momentum coefficient (0.9 typical)
+    - momentum_buffers: dictionary storing velocity for each parameter
+    
+    Returns:
+    - Updated momentum_buffers dictionary
+    
+    Example:
+    >>> from training import sgd_momentum_update
+    >>> from autograd import Array
+    >>> 
+    >>> # Create parameter with gradient
+    >>> param = Array(5.0, requires_grad=True)
+    >>> param.grad = Array(2.0)  # Simulated gradient
+    >>> 
+    >>> # Update with momentum
+    >>> buffers = sgd_momentum_update([param], learning_rate=0.01, momentum=0.9)
+    >>> print(param.data)  # Updated value
+    >>> 
+    >>> # Second update (momentum accumulates)
+    >>> param.grad = Array(1.0)
+    >>> buffers = sgd_momentum_update([param], learning_rate=0.01, 
+    ...                               momentum=0.9, momentum_buffers=buffers)
+
+16. train_epoch(model, X_batch, y_batch, learning_rate, momentum_buffers, momentum=0.9)
+    Purpose: Train model on a single batch.
+    Steps: 1) Forward pass, 2) Compute loss, 3) Backward pass, 4) Update parameters
+    
+    Returns:
+    - loss value (scalar)
+    - updated momentum_buffers
+    
+    Example:
+    >>> from training import train_epoch, MLP
+    >>> import numpy as np
+    >>> 
+    >>> model = MLP(1024, [256, 256, 128], 10)
+    >>> X_batch = np.random.randn(32, 1024)
+    >>> y_batch = np.random.randint(0, 10, 32)
+    >>> 
+    >>> loss, buffers = train_epoch(model, X_batch, y_batch, 
+    ...                             learning_rate=0.01, momentum_buffers={})
+    >>> print(f"Batch loss: {loss}")
+
+17. evaluate(model, X, y, batch_size=1000)
+    Purpose: Evaluate model on dataset, computing accuracy and loss.
+    
+    Returns:
+    - accuracy: fraction of correct predictions
+    - avg_loss: average loss over all batches
+    
+    Example:
+    >>> from training import evaluate, MLP
+    >>> import numpy as np
+    >>> 
+    >>> model = MLP(1024, [256, 256, 128], 10)
+    >>> X_test = np.random.randn(1000, 1024)
+    >>> y_test = np.random.randint(0, 10, 1000)
+    >>> 
+    >>> accuracy, loss = evaluate(model, X_test, y_test)
+    >>> print(f"Accuracy: {accuracy:.4f}, Loss: {loss:.4f}")
+
+18. train(model, X_train, y_train, X_test, y_test, num_epochs=30, 
+         batch_size=128, initial_lr=0.01, momentum=0.9)
+    Purpose: Complete training loop for multiple epochs.
+    Includes: data shuffling, learning rate scheduling, evaluation.
+    
+    Returns:
+    - Dictionary with training history:
+      {
+        'train_losses': list of training losses per epoch,
+        'train_accuracies': list of training accuracies per epoch,
+        'test_losses': list of test losses per epoch,
+        'test_accuracies': list of test accuracies per epoch
+      }
+    
+    Example:
+    >>> from training import train, MLP
+    >>> from data_downloader import load_dataset
+    >>> 
+    >>> # Load data
+    >>> X_train, y_train, X_test, y_test = load_dataset('cifar10')
+    >>> 
+    >>> # Create model
+    >>> model = MLP(1024, [256, 256, 128], 10, 'relu')
+    >>> 
+    >>> # Train
+    >>> history = train(model, X_train, y_train, X_test, y_test,
+    ...                 num_epochs=30, batch_size=128, 
+    ...                 initial_lr=0.01, momentum=0.9)
+    >>> 
+    >>> # Access results
+    >>> print(f"Best test accuracy: {max(history['test_accuracies'])}")
+    >>> print(f"Final train loss: {history['train_losses'][-1]}")
+
+19. plot_training_curves(history, save_path='training_curves.png')
+    Purpose: Plot training and test loss/accuracy curves.
+    
+    Parameters:
+    - history: dictionary returned by train() function
+    - save_path: path to save the plot
+    
+    Example:
+    >>> from training import plot_training_curves
+    >>> 
+    >>> history = train(...)  # After training
+    >>> plot_training_curves(history, 'my_training_curves.png')
+    >>> # Saves plot with two subplots: loss and accuracy
+
+================================================================================
+PREDICTION.PY - PREDICTION AND EVALUATION FUNCTIONS
+================================================================================
+
+20. predict(model, X, batch_size=1000)
+    Purpose: Make predictions on input data.
+    Computes class probabilities using softmax and returns predicted classes.
+    
+    Parameters:
+    - model: trained MLP model
+    - X: input data (numpy array)
+    - batch_size: batch size for prediction
+    
+    Returns:
+    - predictions: numpy array of predicted class indices
+    - probabilities: numpy array of class probabilities (softmax output)
+    
+    Example:
+    >>> from prediction import predict
+    >>> from training import MLP
+    >>> import numpy as np
+    >>> 
+    >>> model = MLP(1024, [256, 256, 128], 10)
+    >>> X_test = np.random.randn(100, 1024)
+    >>> 
+    >>> predictions, probs = predict(model, X_test)
+    >>> print(predictions.shape)  # (100,)
+    >>> print(probs.shape)        # (100, 10)
+    >>> print(f"Predicted classes: {predictions[:5]}")
+
+21. evaluate_model(model, X_test, y_test, batch_size=1000)
+    Purpose: Comprehensive model evaluation with detailed metrics.
+    Computes: overall accuracy, per-class accuracy, confusion matrix.
+    
+    Returns:
+    - Dictionary with evaluation results:
+      {
+        'accuracy': overall accuracy,
+        'predictions': predicted classes,
+        'probabilities': class probabilities,
+        'confusion_matrix': confusion matrix,
+        'class_accuracies': dict of per-class accuracies
+      }
+    
+    Example:
+    >>> from prediction import evaluate_model
+    >>> from training import MLP
+    >>> from data_downloader import load_dataset
+    >>> 
+    >>> # Load data
+    >>> _, _, X_test, y_test = load_dataset('cifar10')
+    >>> 
+    >>> # Create/evaluate model
+    >>> model = MLP(1024, [256, 256, 128], 10)
+    >>> results = evaluate_model(model, X_test, y_test)
+    >>> 
+    >>> print(f"Overall accuracy: {results['accuracy']:.4f}")
+    >>> print(f"Per-class accuracies: {results['class_accuracies']}")
+    >>> print(f"Confusion matrix:\n{results['confusion_matrix']}")
+
+22. predict_single(model, x)
+    Purpose: Make prediction on a single sample.
+    
+    Parameters:
+    - model: trained MLP model
+    - x: single input sample (1D array)
+    
+    Returns:
+    - predicted_class: predicted class index
+    - probabilities: class probabilities array
+    
+    Example:
+    >>> from prediction import predict_single
+    >>> from training import MLP
+    >>> import numpy as np
+    >>> 
+    >>> model = MLP(1024, [256, 256, 128], 10)
+    >>> sample = np.random.randn(1024)  # Single CIFAR-10 image
+    >>> 
+    >>> pred_class, probs = predict_single(model, sample)
+    >>> print(f"Predicted class: {pred_class}")
+    >>> print(f"Confidence: {probs[pred_class]:.4f}")
+    >>> print(f"Top 3 classes: {np.argsort(probs)[-3:][::-1]}")
+
+================================================================================
+COMPLETE WORKING EXAMPLE
+================================================================================
+
+Here's a complete example showing how all functions work together:
+
+# Step 1: Load data
+from data_downloader import load_dataset
+X_train, y_train, X_test, y_test = load_dataset('cifar10')
+
+# Step 2: Create model
+from training import MLP
+model = MLP(input_size=1024, hidden_sizes=[256, 256, 128], 
+            num_classes=10, activation='relu')
+
+# Step 3: Train model
+from training import train, plot_training_curves
+history = train(model, X_train, y_train, X_test, y_test,
+                num_epochs=30, batch_size=128, 
+                initial_lr=0.01, momentum=0.9)
+
+# Step 4: Plot results
+plot_training_curves(history)
+
+# Step 5: Evaluate on test set
+from prediction import evaluate_model
+results = evaluate_model(model, X_test, y_test)
+print(f"Test accuracy: {results['accuracy']:.4f}")
+
+# Step 6: Predict on single sample
+from prediction import predict_single
+sample = X_test[0]
+pred_class, probs = predict_single(model, sample)
+print(f"True label: {y_test[0]}, Predicted: {pred_class}")
+
+================================================================================
+END OF DOCUMENTATION
+================================================================================
+
